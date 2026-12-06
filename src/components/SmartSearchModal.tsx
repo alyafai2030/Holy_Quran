@@ -4,8 +4,8 @@ import type { SearchMatch, SurahSummary } from '../types/quran';
 import {
   fromArabicDigits,
   normalizeArabicText,
-  toArabicDigits,
 } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 import {
   fetchAyahByRef,
   isStaticHost,
@@ -48,6 +48,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
   const [directAyahMatch, setDirectAyahMatch] = useState<SearchMatch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchedOnce, setSearchedOnce] = useState(false);
+  const { formatNum } = useNumeralFormat();
 
   useEffect(() => {
     if (open && initialQuery) {
@@ -366,7 +367,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
                     <FileText className="w-5 h-5 shrink-0" style={{ color: 'var(--accent)' }} />
                     <div>
                       <p className="text-sm font-bold">
-                        صفحة {toArabicDigits(instantMatches.pageNumber)} من المصحف الشريف
+                        صفحة {formatNum(instantMatches.pageNumber)} من المصحف الشريف
                       </p>
                       <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                         انتقال مباشر برقم الصفحة
@@ -402,8 +403,8 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
                     <span className="font-bold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
                       <Hash className="w-3.5 h-3.5" />
                       {directAyahMatch.surah.name} · الآية{' '}
-                      {toArabicDigits(directAyahMatch.numberInSurah)} · صفحة{' '}
-                      {toArabicDigits(directAyahMatch.page)}
+                      {formatNum(directAyahMatch.numberInSurah)} · صفحة{' '}
+                      {formatNum(directAyahMatch.page)}
                     </span>
                     <span style={{ color: 'var(--text-secondary)' }}>{directAyahMatch.reason}</span>
                   </div>
@@ -465,7 +466,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
                         </p>
                         <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                           {s.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} ·{' '}
-                          {toArabicDigits(s.numberOfAyahs)} آية
+                          {formatNum(s.numberOfAyahs)} آية
                         </p>
                       </div>
                       <span
@@ -475,7 +476,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
                           color: 'var(--text-primary)',
                         }}
                       >
-                        صفحة {toArabicDigits(s.startPage)}
+                        صفحة {formatNum(s.startPage)}
                       </span>
                     </button>
                   ))}
@@ -527,7 +528,7 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
             !directAyahMatch &&
             !error && (
               <p className="text-center py-10 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                لم يتم العثور على نتائج مطابقة. يمكنك البحث برقم الصفحة (١-٦٠٤) أو اسم السورة أو
+                لم يتم العثور على نتائج مطابقة. يمكنك البحث برقم الصفحة ({formatNum(1)}-{formatNum(604)}) أو اسم السورة أو
                 رقم الآية.
               </p>
             )}
@@ -544,8 +545,8 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
                   <span className="font-semibold" style={{ color: 'var(--accent)' }}>
-                    {match.surah.name} · الآية {toArabicDigits(match.numberInSurah)} · صفحة{' '}
-                    {toArabicDigits(match.page)}
+                    {match.surah.name} · الآية {formatNum(match.numberInSurah)} · صفحة{' '}
+                    {formatNum(match.page)}
                   </span>
                   {match.reason && (
                     <span style={{ color: 'var(--text-secondary)' }}>{match.reason}</span>

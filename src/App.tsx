@@ -15,6 +15,7 @@ import type {
   FrameStyle,
   MushafMode,
   MushafPageData,
+  NumeralStyle,
   ScrollSpeed,
   SpreadMode,
   StoppingPoint,
@@ -23,11 +24,12 @@ import type {
   VoiceIntentResult,
 } from './types/quran';
 import {
+  formatDigits,
   getScrollSpeedInfo,
   RECITER_OPTIONS,
   THEME_OPTIONS,
-  toArabicDigits,
 } from './data/quranConfig';
+import { NumeralProvider } from './context/NumeralContext';
 import {
   fetchAyahByRef,
   fetchMushafPage,
@@ -35,7 +37,6 @@ import {
 } from './data/quranApi';
 import { MushafPageView } from './components/MushafPageView';
 import { TafsirPanel } from './components/TafsirPanel';
-import { AudioControlBar } from './components/AudioControlBar';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import { AppearanceModal } from './components/AppearanceModal';
 import { SmartSearchModal } from './components/SmartSearchModal';
@@ -49,6 +50,7 @@ import { usePWAInstall } from './hooks/usePWAInstall';
 const STORAGE_KEYS = {
   theme: 'alnoor_theme',
   mushafMode: 'alnoor_mushaf_mode',
+  numeralStyle: 'alnoor_numeral_style',
   frameStyle: 'alnoor_frame_style',
   frameColor: 'alnoor_frame_color',
   fontSize: 'alnoor_font_size',
@@ -76,6 +78,9 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeId>(() => readStorage(STORAGE_KEYS.theme, 'parchment'));
   const [mushafMode, setMushafMode] = useState<MushafMode>(() =>
     readStorage(STORAGE_KEYS.mushafMode, 'classic')
+  );
+  const [numeralStyle, setNumeralStyle] = useState<NumeralStyle>(() =>
+    readStorage(STORAGE_KEYS.numeralStyle, 'arabic')
   );
   const [frameStyle, setFrameStyle] = useState<FrameStyle>(() =>
     readStorage(STORAGE_KEYS.frameStyle, 'ornate')
@@ -120,6 +125,7 @@ export default function App() {
   const [selectedAyah, setSelectedAyah] = useState<AyahItem | null>(null);
   const [tafsirOpen, setTafsirOpen] = useState<boolean>(false);
   const [autoScroll, setAutoScroll] = useState<boolean>(false);
+  const [autoScrollPages, setAutoScrollPages] = useState<MushafPageData[]>([]);
   const [screenOptionsOpen, setScreenOptionsOpen] = useState<boolean>(false);
   const [pendingTargetAyah, setPendingTargetAyah] = useState<{
     globalNumber: number;
@@ -167,6 +173,11 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
   }, []);
 
+  const formatNum = useCallback(
+    (value: number | string) => formatDigits(value, numeralStyle),
+    [numeralStyle]
+  );
+
   // Sync theme to <html>
   useEffect(() => {
     const root = document.documentElement;
@@ -191,6 +202,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.mushafMode, JSON.stringify(mushafMode));
   }, [mushafMode]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.numeralStyle, JSON.stringify(numeralStyle));
+  }, [numeralStyle]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.frameStyle, JSON.stringify(frameStyle));
@@ -242,7 +257,13 @@ export default function App() {
   }, []);
 
   // Load current Mushaf page (and second page when spreadMode === 2)
+  const autoScrollRef = useRef(autoScroll);
+  useEffect(() => {
+    autoScrollRef.current = autoScroll;
+  }, [autoScroll]);
+
   const loadPages = useCallback(async () => {
+    if (autoScrollRef.current) return;
     setLoadingPage(true);
     setPageError(null);
     setAyahSaveMenu(null);
@@ -275,8 +296,10 @@ export default function App() {
   }, [currentPage, spreadMode, reciterId, tafsirEdition, mushafMode]);
 
   useEffect(() => {
-    loadPages();
-  }, [loadPages]);
+    if (!autoScroll) {
+      loadPages();
+    }
+  }, [autoScroll, loadPages]);
 
   // Silently prefetch the next page in background so page turns on TV are instant and cached offline
   useEffect(() => {
@@ -319,8 +342,11 @@ export default function App() {
   }, [autoScroll, isAudioPlaying]);
 
   const visibleAyahs = useMemo(() => {
+    if (autoScroll && autoScrollPages.length > 0) {
+      return autoScrollPages.flatMap((p) => p.ayahs);
+    }
     return [...(pageData?.ayahs || []), ...(spreadMode === 2 ? secondPageData?.ayahs || [] : [])];
-  }, [pageData, secondPageData, spreadMode]);
+  }, [autoScroll, autoScrollPages, pageData, secondPageData, spreadMode]);
 
   const currentSurahSummary = useMemo(() => {
     const activeSurahNum =
@@ -349,13 +375,13 @@ export default function App() {
       setStoppingPoint(point);
       if (!silent) {
         showToast(
-          `تم حفظ موضع التوقف: ${ayah.surah.name} · الآية ${toArabicDigits(
+          `تم حفظ موضع التوقف: ${ayah.surah.name} · الآية ${formatNum(
             ayah.numberInSurah
           )}`
         );
       }
     },
-    [showToast]
+    [showToast, formatNum]
   );
 
   const scrollAyahIntoView = useCallback((globalAyahNumber: number) => {
@@ -601,11 +627,11 @@ export default function App() {
       openTafsir: false,
     });
     showToast(
-      `تمت العودة إلى ${stoppingPoint.surahName} · الآية ${toArabicDigits(
+      `تمت العودة إلى ${stoppingPoint.surahName} · الآية ${formatNum(
         stoppingPoint.ayahNumberInSurah
       )}`
     );
-  }, [stoppingPoint, showToast]);
+  }, [stoppingPoint, showToast, formatNum]);
 
   const handleJumpToAyah = useCallback(
     (page: number, globalAyahNumber: number, openTafsir = false) => {
@@ -620,7 +646,8 @@ export default function App() {
   const currentPageRef = useRef(currentPage);
   const spreadModeRef = useRef(spreadMode);
   const scrollSpeedRef = useRef(scrollSpeed);
-  const turningPageTimeoutRef = useRef<number | null>(null);
+  const autoScrollPagesRef = useRef<MushafPageData[]>([]);
+  const loadingStreamNextRef = useRef<boolean>(false);
 
   useEffect(() => {
     loadingPageRef.current = loadingPage;
@@ -638,24 +665,97 @@ export default function App() {
     scrollSpeedRef.current = scrollSpeed;
   }, [scrollSpeed]);
 
-  // Continuous Silent Multi-Page Auto-Scroll:
-  // Moves upward smoothly across pages, automatically advancing to the next page at the bottom,
-  // and stops ONLY when the user presses/taps on the screen (or reaches page 604).
   useEffect(() => {
-    if (!autoScroll) return;
+    autoScrollPagesRef.current = autoScrollPages;
+  }, [autoScrollPages]);
+
+  // Continuous Silent Multi-Page Auto-Scroll:
+  // Stacks pages seamlessly one after another with zero gaps (only frame + page number),
+  // preloads upcoming pages continuously, and stops ONLY on user tap/key or page 604.
+  useEffect(() => {
+    if (!autoScroll) {
+      setAutoScrollPages([]);
+      return;
+    }
+
+    let stopped = false;
+    const includeTajweed = mushafMode === 'tajweed';
+
+    const seedPages: MushafPageData[] = [];
+    if (pageData && pageData.page === currentPageRef.current) {
+      seedPages.push(pageData);
+      if (spreadModeRef.current === 2 && secondPageData && secondPageData.page === pageData.page + 1) {
+        seedPages.push(secondPageData);
+      }
+    }
+    if (seedPages.length > 0) {
+      setAutoScrollPages(seedPages);
+      autoScrollPagesRef.current = seedPages;
+    }
+
+    const ensureNextPages = async () => {
+      if (stopped || loadingStreamNextRef.current) return;
+      const existing = autoScrollPagesRef.current;
+      const nextToFetch =
+        existing.length > 0
+          ? existing[existing.length - 1].page + 1
+          : currentPageRef.current;
+      if (nextToFetch > 604) return;
+
+      loadingStreamNextRef.current = true;
+      try {
+        const fetched = await fetchMushafPage(
+          nextToFetch,
+          reciterId,
+          tafsirEdition,
+          includeTajweed
+        );
+        if (stopped) return;
+        setAutoScrollPages((prev) => {
+          if (prev.some((p) => p.page === fetched.page)) return prev;
+          const updated = [...prev, fetched];
+          autoScrollPagesRef.current = updated;
+          return updated;
+        });
+      } catch {
+        // Retry naturally on next scroll tick
+      } finally {
+        loadingStreamNextRef.current = false;
+      }
+    };
+
+    // Immediately preload the following page so transition has zero pause or gap
+    ensureNextPages();
 
     let rafId = 0;
     let lastTime = performance.now();
     let fraction = 0;
-    let stopped = false;
-    let waitingForNextPage = false;
+    let lastPageSyncTime = 0;
+
+    const syncVisiblePage = (now: number) => {
+      if (now - lastPageSyncTime < 250) return;
+      lastPageSyncTime = now;
+      const pageEls = document.querySelectorAll<HTMLElement>('[data-mushaf-page]');
+      const anchorY = window.innerHeight * 0.35;
+      for (const el of pageEls) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= anchorY && rect.bottom >= anchorY) {
+          const pNum = Number(el.getAttribute('data-mushaf-page'));
+          if (pNum && pNum !== currentPageRef.current) {
+            currentPageRef.current = pNum;
+            setCurrentPage(pNum);
+          }
+          break;
+        }
+      }
+    };
 
     const tick = (now: number) => {
       if (stopped) return;
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (!loadingPageRef.current && !waitingForNextPage) {
+      if (!loadingPageRef.current || autoScrollPagesRef.current.length > 0) {
         const { pxPerSecond } = getScrollSpeedInfo(scrollSpeedRef.current);
         const delta = pxPerSecond * dt + fraction;
         const whole = Math.floor(delta);
@@ -665,27 +765,23 @@ export default function App() {
           window.scrollBy(0, whole);
         }
 
-        const reachedBottom =
-          window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        syncVisiblePage(now);
 
-        if (reachedBottom) {
-          const nextPage = currentPageRef.current + spreadModeRef.current;
-          if (nextPage <= 604) {
-            waitingForNextPage = true;
-            turningPageTimeoutRef.current = window.setTimeout(() => {
-              if (stopped) return;
-              window.scrollTo({ top: 0, behavior: 'auto' });
-              setCurrentPage(nextPage);
-              waitingForNextPage = false;
-              fraction = 0;
-              lastTime = performance.now();
-            }, 650);
-          } else {
-            stopped = true;
-            setAutoScroll(false);
-            showToast('تم الوصول إلى نهاية المصحف الشريف');
-            return;
-          }
+        const remaining =
+          document.documentElement.scrollHeight - (window.innerHeight + window.scrollY);
+        const lastLoadedPage =
+          autoScrollPagesRef.current[autoScrollPagesRef.current.length - 1]?.page ??
+          currentPageRef.current;
+
+        if (remaining < 1400 && lastLoadedPage < 604) {
+          ensureNextPages();
+        }
+
+        if (remaining <= 2 && lastLoadedPage >= 604 && !loadingStreamNextRef.current) {
+          stopped = true;
+          setAutoScroll(false);
+          showToast('تم الوصول إلى نهاية المصحف الشريف');
+          return;
         }
       }
 
@@ -701,12 +797,16 @@ export default function App() {
         return;
       }
       stopped = true;
-      if (turningPageTimeoutRef.current) {
-        window.clearTimeout(turningPageTimeoutRef.current);
-        turningPageTimeoutRef.current = null;
-      }
       e.preventDefault();
       e.stopPropagation();
+
+      const activePageData = autoScrollPagesRef.current.find(
+        (p) => p.page === currentPageRef.current
+      );
+      if (activePageData) {
+        setPageData(activePageData);
+      }
+
       setAutoScroll(false);
       setScreenOptionsOpen(true);
       showToast('تم إيقاف التمرير التلقائي');
@@ -719,14 +819,10 @@ export default function App() {
     return () => {
       stopped = true;
       window.clearTimeout(timerId);
-      if (turningPageTimeoutRef.current) {
-        window.clearTimeout(turningPageTimeoutRef.current);
-        turningPageTimeoutRef.current = null;
-      }
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('pointerdown', handleScreenTapStop, { capture: true });
     };
-  }, [autoScroll, showToast]);
+  }, [autoScroll, reciterId, tafsirEdition, mushafMode, showToast]);
 
   // Tapping any neutral part of the screen (outside buttons/controls) toggles Screen Quick Options (with Auto-Scroll!)
   const handleScreenAreaClick = useCallback(
@@ -1024,6 +1120,7 @@ export default function App() {
   const isDarkTheme = THEME_OPTIONS.find((t) => t.id === theme)?.isDark ?? false;
 
   return (
+    <NumeralProvider numeralStyle={numeralStyle}>
     <div className="min-h-screen flex flex-col" onClick={handleScreenAreaClick}>
       {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
       <header
@@ -1065,7 +1162,7 @@ export default function App() {
                 className="hidden sm:inline text-xs font-medium tabular-nums"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                {currentSurahSummary.name} · صفحة {toArabicDigits(currentPage)}
+                {currentSurahSummary.name} · {formatNum(currentPage)}
               </span>
             )}
             <span className="font-quran text-2xl font-bold">المصحف الرقمي</span>
@@ -1076,15 +1173,15 @@ export default function App() {
       {/* Main Reading Canvas */}
       <main
         id="top"
-        className={`flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 ${
-          autoScroll ? 'pb-[35vh]' : 'pb-24'
+        className={`flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-8 ${
+          autoScroll ? 'py-2 pb-4' : 'py-6 pb-10'
         }`}
       >
         {/* Silent Continuous Auto-Scroll Banner */}
         {autoScroll && (
           <div
             data-autoscroll-control="true"
-            className="mb-4 rounded-xl px-5 py-2.5 flex flex-wrap items-center justify-between gap-4 text-xs md:text-sm"
+            className="mb-2 rounded-xl px-5 py-2 flex flex-wrap items-center justify-between gap-4 text-xs md:text-sm"
             style={{
               backgroundColor: 'var(--accent-soft)',
               color: 'var(--text-primary)',
@@ -1092,17 +1189,16 @@ export default function App() {
             }}
           >
             <span>
-              التمرير التلقائي المستمر يعمل بهدوء (ينتقل تلقائياً للصفحات التالية) — اضغط على أي
-              جزء من الشاشة للتوقف
+              التمرير التلقائي المستمر — اضغط على أي جزء من الشاشة للتوقف
             </span>
             <span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
-              السرعة {toArabicDigits(speedInfo.clamped)}/١٠ ({speedInfo.label})
+              السرعة {formatNum(speedInfo.clamped)}/{formatNum(10)} ({speedInfo.label})
             </span>
           </div>
         )}
 
         {/* Quick Resume Last Stopping Point Ribbon */}
-        {showResumeStrip && stoppingPoint && (
+        {!autoScroll && showResumeStrip && stoppingPoint && (
           <div
             data-screen-ui="true"
             className="mb-6 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4"
@@ -1117,8 +1213,8 @@ export default function App() {
                 <span style={{ color: 'var(--text-secondary)' }}>آخر نقطة توقف: </span>
                 <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                   {stoppingPoint.surahName} · الآية{' '}
-                  {toArabicDigits(stoppingPoint.ayahNumberInSurah)} · صفحة{' '}
-                  {toArabicDigits(stoppingPoint.page)}
+                  {formatNum(stoppingPoint.ayahNumberInSurah)} · صفحة{' '}
+                  {formatNum(stoppingPoint.page)}
                 </span>
               </p>
             </div>
@@ -1143,37 +1239,45 @@ export default function App() {
           }`}
         >
           <div className={tafsirOpen ? 'lg:col-span-8' : 'w-full'}>
-            <div
-              className={`grid gap-5 items-stretch ${
-                spreadMode === 2 && currentPage < 604
-                  ? 'grid-cols-1 xl:grid-cols-2'
-                  : 'grid-cols-1 max-w-4xl mx-auto'
-              }`}
-            >
-              <MushafPageView
-                pageData={pageData}
-                loading={loadingPage}
-                error={pageError}
-                fontSize={fontSize}
-                mushafMode={mushafMode}
-                isDarkTheme={isDarkTheme}
-                frameStyle={frameStyle}
-                frameColor={frameColor}
-                selectedAyahNumber={selectedAyah?.number ?? null}
-                playingAyahNumber={isAudioPlaying ? playingAyah?.number ?? null : null}
-                stoppingPoint={stoppingPoint}
-                bookmarkedNumbers={bookmarkedNumbers}
-                onSelectAyah={handleSelectAyah}
-                onClickAyahNumber={handleClickAyahNumber}
-                onPlayFromAyah={playAyah}
-                onRetry={loadPages}
-              />
-
-              {spreadMode === 2 && currentPage < 604 && (
+            {autoScroll && autoScrollPages.length > 0 ? (
+              <div className="flex flex-col gap-0 max-w-4xl mx-auto">
+                {autoScrollPages.map((streamPage, idx) => (
+                  <MushafPageView
+                    key={streamPage.page}
+                    pageData={streamPage}
+                    loading={false}
+                    error={null}
+                    fontSize={fontSize}
+                    mushafMode={mushafMode}
+                    isDarkTheme={isDarkTheme}
+                    frameStyle={frameStyle}
+                    frameColor={frameColor}
+                    selectedAyahNumber={selectedAyah?.number ?? null}
+                    playingAyahNumber={isAudioPlaying ? playingAyah?.number ?? null : null}
+                    stoppingPoint={stoppingPoint}
+                    bookmarkedNumbers={bookmarkedNumbers}
+                    onSelectAyah={handleSelectAyah}
+                    onClickAyahNumber={handleClickAyahNumber}
+                    onPlayFromAyah={playAyah}
+                    onRetry={loadPages}
+                    continuousMode={true}
+                    isFirstContinuous={idx === 0}
+                    isLastContinuous={idx === autoScrollPages.length - 1}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div
+                className={`grid gap-5 items-stretch ${
+                  spreadMode === 2 && currentPage < 604
+                    ? 'grid-cols-1 xl:grid-cols-2'
+                    : 'grid-cols-1 max-w-4xl mx-auto'
+                }`}
+              >
                 <MushafPageView
-                  pageData={secondPageData}
+                  pageData={pageData}
                   loading={loadingPage}
-                  error={null}
+                  error={pageError}
                   fontSize={fontSize}
                   mushafMode={mushafMode}
                   isDarkTheme={isDarkTheme}
@@ -1187,9 +1291,38 @@ export default function App() {
                   onClickAyahNumber={handleClickAyahNumber}
                   onPlayFromAyah={playAyah}
                   onRetry={loadPages}
+                  onPrevPage={handlePrevPage}
+                  onNextPage={handleNextPage}
+                  hasPrevPage={currentPage > 1}
+                  hasNextPage={currentPage < 604}
                 />
-              )}
-            </div>
+
+                {spreadMode === 2 && currentPage < 604 && (
+                  <MushafPageView
+                    pageData={secondPageData}
+                    loading={loadingPage}
+                    error={null}
+                    fontSize={fontSize}
+                    mushafMode={mushafMode}
+                    isDarkTheme={isDarkTheme}
+                    frameStyle={frameStyle}
+                    frameColor={frameColor}
+                    selectedAyahNumber={selectedAyah?.number ?? null}
+                    playingAyahNumber={isAudioPlaying ? playingAyah?.number ?? null : null}
+                    stoppingPoint={stoppingPoint}
+                    bookmarkedNumbers={bookmarkedNumbers}
+                    onSelectAyah={handleSelectAyah}
+                    onClickAyahNumber={handleClickAyahNumber}
+                    onPlayFromAyah={playAyah}
+                    onRetry={loadPages}
+                    onPrevPage={handlePrevPage}
+                    onNextPage={handleNextPage}
+                    hasPrevPage={currentPage > 1}
+                    hasNextPage={currentPage < 604}
+                  />
+                )}
+              </div>
+            )}
           </div>
 
           {tafsirOpen && (
@@ -1215,57 +1348,7 @@ export default function App() {
             </div>
           )}
         </div>
-
-        {/* Quiet TV Remote Hint Footer */}
-        <p
-          className="text-center text-xs mt-8 select-none"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          اضغط على أي مساحة فارغة في الشاشة لإظهار خيارات القراءة والتمرير التلقائي · اضغط رقم
-          الآية ﴿١﴾ للحفظ
-        </p>
       </main>
-
-      {/* Reading-First Bottom Control Bar */}
-      <AudioControlBar
-        currentPage={currentPage}
-        mushafMode={mushafMode}
-        onToggleMushafMode={() =>
-          setMushafMode((m) => (m === 'classic' ? 'tajweed' : 'classic'))
-        }
-        theme={theme}
-        onChangeTheme={setTheme}
-        spreadMode={spreadMode}
-        onToggleSpread={() => setSpreadMode((m) => (m === 1 ? 2 : 1))}
-        fontSize={fontSize}
-        onChangeFontSize={(delta) =>
-          setFontSize((f) => Math.max(22, Math.min(48, f + delta)))
-        }
-        autoScroll={autoScroll}
-        scrollSpeed={scrollSpeed}
-        onToggleAutoScroll={() => setAutoScroll((a) => !a)}
-        onChangeScrollSpeed={setScrollSpeed}
-        tafsirOpen={tafsirOpen}
-        onToggleTafsir={() => {
-          if (!tafsirOpen && !selectedAyah && visibleAyahs[0]) {
-            setSelectedAyah(visibleAyahs[0]);
-          }
-          setTafsirOpen((v) => !v);
-        }}
-        isAudioPlaying={isAudioPlaying}
-        playingAyah={playingAyah}
-        reciterId={reciterId}
-        onChangeReciter={setReciterId}
-        onTogglePlay={handleTogglePlay}
-        onNextAyah={handleNextAyah}
-        onPrevAyah={handlePrevAyah}
-        onNextPage={handleNextPage}
-        onPrevPage={handlePrevPage}
-        onSaveCurrentStop={() => {
-          const targetAyah = selectedAyah || playingAyah || visibleAyahs[0];
-          if (targetAyah) saveStoppingPoint(targetAyah);
-        }}
-      />
 
       {/* Screen Tap Quick Options HUD (Includes Auto-Scroll & Speed Control) */}
       <ScreenQuickOptions
@@ -1273,6 +1356,10 @@ export default function App() {
         mushafMode={mushafMode}
         onToggleMushafMode={() =>
           setMushafMode((m) => (m === 'classic' ? 'tajweed' : 'classic'))
+        }
+        numeralStyle={numeralStyle}
+        onToggleNumeralStyle={() =>
+          setNumeralStyle((n) => (n === 'arabic' ? 'english' : 'arabic'))
         }
         frameStyle={frameStyle}
         onChangeFrameStyle={setFrameStyle}
@@ -1331,7 +1418,7 @@ export default function App() {
           >
             <span className="font-bold" style={{ color: 'var(--accent)' }}>
               {ayahSaveMenu.ayah.surah.name} · الآية{' '}
-              {toArabicDigits(ayahSaveMenu.ayah.numberInSurah)}
+              {formatNum(ayahSaveMenu.ayah.numberInSurah)}
             </span>
             <button
               type="button"
@@ -1465,6 +1552,8 @@ export default function App() {
         open={appearanceOpen}
         mushafMode={mushafMode}
         onChangeMushafMode={setMushafMode}
+        numeralStyle={numeralStyle}
+        onChangeNumeralStyle={setNumeralStyle}
         frameStyle={frameStyle}
         onChangeFrameStyle={setFrameStyle}
         frameColor={frameColor}
@@ -1491,6 +1580,12 @@ export default function App() {
             setSelectedAyah(visibleAyahs[0]);
           }
           setTafsirOpen((v) => !v);
+        }}
+        isAudioPlaying={isAudioPlaying}
+        onTogglePlay={handleTogglePlay}
+        onSaveStop={() => {
+          const targetAyah = selectedAyah || playingAyah || visibleAyahs[0];
+          if (targetAyah) saveStoppingPoint(targetAyah);
         }}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
@@ -1555,5 +1650,6 @@ export default function App() {
 
       <OfflineIndicator />
     </div>
+    </NumeralProvider>
   );
 }

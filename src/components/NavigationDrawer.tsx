@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { SurahSummary } from '../types/quran';
-import { JUZ_START_PAGES, toArabicDigits } from '../data/quranConfig';
+import { JUZ_START_PAGES } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 
 interface NavigationDrawerProps {
   open: boolean;
@@ -21,6 +22,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   const [tab, setTab] = useState<'surah' | 'juz' | 'page'>('surah');
   const [filter, setFilter] = useState('');
   const [pageInput, setPageInput] = useState(String(currentPage));
+  const { formatNum } = useNumeralFormat();
 
   const filteredSurahs = useMemo(() => {
     const q = filter.trim();
@@ -84,8 +86,8 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             style={{ backgroundColor: 'var(--bg-elevated)' }}
           >
             {[
-              { id: 'surah' as const, label: 'السور (١١٤)' },
-              { id: 'juz' as const, label: 'الأجزاء (٣٠)' },
+              { id: 'surah' as const, label: `السور (${formatNum(114)})` },
+              { id: 'juz' as const, label: `الأجزاء (${formatNum(30)})` },
               { id: 'page' as const, label: 'انتقال لصفحة' },
             ].map((item) => (
               <button
@@ -151,13 +153,13 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                         color: 'var(--accent)',
                       }}
                     >
-                      {toArabicDigits(s.number)}
+                      {formatNum(s.number)}
                     </span>
                     <div className="min-w-0">
                       <p className="font-quran text-lg font-bold truncate">{s.name}</p>
                       <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                         {s.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} ·{' '}
-                        {toArabicDigits(s.numberOfAyahs)} آية
+                        {formatNum(s.numberOfAyahs)} آية
                       </p>
                     </div>
                   </div>
@@ -165,7 +167,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                     className="text-xs tabular-nums shrink-0"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    ص {toArabicDigits(s.startPage)}
+                    {formatNum(s.startPage)}
                   </span>
                 </button>
               ))}
@@ -192,7 +194,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                     {j.name}
                   </span>
                   <span className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                    تبدأ من صفحة {toArabicDigits(j.page)}
+                    تبدأ من صفحة {formatNum(j.page)}
                   </span>
                 </button>
               ))}

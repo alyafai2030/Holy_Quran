@@ -1,7 +1,7 @@
 import React from 'react';
 import { Bookmark, BookmarkCheck, Trash2, X } from 'lucide-react';
 import type { BookmarkItem, StoppingPoint } from '../types/quran';
-import { toArabicDigits } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 
 interface BookmarksModalProps {
   open: boolean;
@@ -22,6 +22,8 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({
   onRemoveBookmark,
   onClose,
 }) => {
+  const { formatNum } = useNumeralFormat();
+
   if (!open) return null;
 
   const formatTime = (ts: number) => {
@@ -95,8 +97,8 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({
               <div className="space-y-1.5 min-w-0">
                 <p className="text-sm font-bold" style={{ color: 'var(--accent)' }}>
                   {stoppingPoint.surahName} · الآية{' '}
-                  {toArabicDigits(stoppingPoint.ayahNumberInSurah)} · صفحة{' '}
-                  {toArabicDigits(stoppingPoint.page)}
+                  {formatNum(stoppingPoint.ayahNumberInSurah)} · صفحة{' '}
+                  {formatNum(stoppingPoint.page)}
                 </p>
                 <p className="font-quran text-lg truncate">{stoppingPoint.versePreview}</p>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -129,7 +131,7 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({
         <div className="flex-1 overflow-y-auto">
           <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
             <Bookmark className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span>العلامات المرجعية المحفوظة ({toArabicDigits(bookmarks.length)})</span>
+            <span>العلامات المرجعية المحفوظة ({formatNum(bookmarks.length)})</span>
           </h3>
 
           {bookmarks.length === 0 ? (
@@ -156,8 +158,8 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({
                     className="tv-focusable text-right flex-1 min-w-0 cursor-pointer rounded-lg p-1"
                   >
                     <p className="text-xs font-semibold mb-1" style={{ color: 'var(--accent)' }}>
-                      {b.surahName} · الآية {toArabicDigits(b.ayahNumberInSurah)} · صفحة{' '}
-                      {toArabicDigits(b.page)}
+                      {b.surahName} · الآية {formatNum(b.ayahNumberInSurah)} · صفحة{' '}
+                      {formatNum(b.page)}
                     </p>
                     <p className="font-quran text-lg truncate">{b.versePreview}</p>
                   </button>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type {
   AyahItem,
   FrameColorId,
@@ -10,8 +11,8 @@ import type {
 import {
   FRAME_COLOR_OPTIONS,
   splitBismillah,
-  toArabicDigits,
 } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 import {
   parseTajweedText,
   TAJWEED_LEGEND_ITEMS,
@@ -35,6 +36,13 @@ interface MushafPageViewProps {
   onClickAyahNumber: (ayah: AyahItem, anchorEl: HTMLElement) => void;
   onPlayFromAyah: (ayah: AyahItem) => void;
   onRetry: () => void;
+  continuousMode?: boolean;
+  isFirstContinuous?: boolean;
+  isLastContinuous?: boolean;
+  onPrevPage?: () => void;
+  onNextPage?: () => void;
+  hasPrevPage?: boolean;
+  hasNextPage?: boolean;
 }
 
 const CornerOrnament: React.FC<{ color: string; positionClass: string; rotateDeg: number }> = ({
@@ -87,7 +95,15 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
   onClickAyahNumber,
   onPlayFromAyah,
   onRetry,
+  continuousMode = false,
+  isFirstContinuous = true,
+  isLastContinuous = true,
+  onPrevPage,
+  onNextPage,
+  hasPrevPage = false,
+  hasNextPage = false,
 }) => {
+  const { formatNum } = useNumeralFormat();
   const frameHex =
     FRAME_COLOR_OPTIONS.find((c) => c.id === frameColor)?.hex || '#c59b27';
 
@@ -163,51 +179,84 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
           boxShadow: `inset 0 0 0 4px var(--bg-elevated), inset 0 0 0 5.5px ${frameHex}66`,
         };
 
+  const radiusClass = continuousMode
+    ? `${isFirstContinuous ? 'rounded-t-xl' : 'rounded-t-none'} ${
+        isLastContinuous ? 'rounded-b-xl' : 'rounded-b-none'
+      }`
+    : 'rounded-xl';
+
+  const overlapClass =
+    continuousMode && !isFirstContinuous
+      ? frameStyle === 'none'
+        ? '-mt-px'
+        : '-mt-[2px]'
+      : '';
+
   return (
     <article
+      data-mushaf-page={pageData.page}
       aria-label={`صفحة ${pageData.page}`}
-      className={`relative flex flex-col justify-between rounded-xl min-h-[580px] transition-colors ${
-        frameStyle === 'none'
-          ? 'px-6 py-6 md:px-10 md:py-8'
-          : 'px-7 py-7 md:px-12 md:py-10'
+      className={`relative flex flex-col justify-between transition-colors ${radiusClass} ${overlapClass} ${
+        continuousMode
+          ? frameStyle === 'none'
+            ? `${isFirstContinuous ? 'pt-6' : 'pt-4'} ${isLastContinuous ? 'pb-6' : 'pb-2'} px-6 md:px-10 min-h-0`
+            : `${isFirstContinuous ? 'pt-7' : 'pt-4'} ${isLastContinuous ? 'pb-7' : 'pb-2.5'} px-7 md:px-12 min-h-0`
+          : frameStyle === 'none'
+          ? 'min-h-[580px] px-6 py-6 md:px-10 md:py-8'
+          : 'min-h-[580px] px-7 py-7 md:px-12 md:py-10'
       }`}
       style={outerFrameStyle}
     >
       {/* Ornate Islamic Geometric Corner Ornaments */}
       {frameStyle === 'ornate' && (
         <>
-          <CornerOrnament color={frameHex} positionClass="top-2 right-2" rotateDeg={90} />
-          <CornerOrnament color={frameHex} positionClass="top-2 left-2" rotateDeg={0} />
-          <CornerOrnament color={frameHex} positionClass="bottom-2 right-2" rotateDeg={180} />
-          <CornerOrnament color={frameHex} positionClass="bottom-2 left-2" rotateDeg={270} />
+          {(!continuousMode || isFirstContinuous) && (
+            <>
+              <CornerOrnament color={frameHex} positionClass="top-2 right-2" rotateDeg={90} />
+              <CornerOrnament color={frameHex} positionClass="top-2 left-2" rotateDeg={0} />
+            </>
+          )}
+          {(!continuousMode || isLastContinuous) && (
+            <>
+              <CornerOrnament color={frameHex} positionClass="bottom-2 right-2" rotateDeg={180} />
+              <CornerOrnament color={frameHex} positionClass="bottom-2 left-2" rotateDeg={270} />
+            </>
+          )}
         </>
       )}
 
-      {/* Top quiet page header metadata (unboxed, zero pills) */}
-      <header
-        className="flex items-center justify-between gap-4 pb-4 mb-5 text-xs md:text-sm"
-        style={{
-          borderBottom:
-            frameStyle === 'none'
-              ? '1px solid var(--border-hairline)'
-              : `1px solid ${frameHex}44`,
-          color: 'var(--text-secondary)',
-        }}
-      >
-        <div className="flex items-center gap-2 truncate">
-          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            {headerSurahNames}
+      {/* Top quiet page header metadata (shown on first page only in continuous auto-scroll) */}
+      {(!continuousMode || isFirstContinuous) && (
+        <header
+          className={`flex items-center justify-between gap-4 text-xs md:text-sm ${
+            continuousMode ? 'pb-2.5 mb-3' : 'pb-4 mb-5'
+          }`}
+          style={{
+            borderBottom:
+              frameStyle === 'none'
+                ? '1px solid var(--border-hairline)'
+                : `1px solid ${frameHex}44`,
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <div className="flex items-center gap-2 truncate">
+            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              {headerSurahNames}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">الجزء {formatNum(firstAyah.juz)}</span>
+          </div>
+          <span
+            className="tabular-nums shrink-0 text-sm font-bold"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {formatNum(pageData.page)}
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">الجزء {toArabicDigits(firstAyah.juz)}</span>
-        </div>
-        <span className="tabular-nums shrink-0 font-medium">
-          صفحة {toArabicDigits(pageData.page)}
-        </span>
-      </header>
+        </header>
+      )}
 
-      {/* Tajweed Legend Strip when Colored Tajweed Mushaf is active */}
-      {mushafMode === 'tajweed' && (
+      {/* Tajweed Legend Strip when Colored Tajweed Mushaf is active (first page only in continuous mode) */}
+      {mushafMode === 'tajweed' && (!continuousMode || isFirstContinuous) && (
         <div
           aria-label="دليل ألوان التجويد"
           className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pb-4 mb-5 text-xs"
@@ -306,7 +355,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                         ·
                       </span>
                       <span className="tabular-nums">
-                        {toArabicDigits(ayah.surah.numberOfAyahs)} آية
+                        {formatNum(ayah.surah.numberOfAyahs)} آية
                       </span>
                     </p>
                   </div>
@@ -401,7 +450,7 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
                   fontSize: `${Math.max(17, fontSize * 0.74)}px`,
                 }}
               >
-                ﴿{toArabicDigits(ayah.numberInSurah)}
+                ﴿{formatNum(ayah.numberInSurah)}
                 {isStoppingPoint ? ' ◈' : isBookmarked ? ' ★' : ''}
                 {ayah.sajda ? ' ۩' : ''}
                 ﴾
@@ -413,7 +462,9 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
 
       {/* Bottom quiet page footer */}
       <footer
-        className="flex items-center justify-between gap-4 pt-5 mt-8 text-xs"
+        className={`flex items-center gap-4 text-xs ${
+          continuousMode ? 'pt-2 mt-2 justify-center' : 'justify-between pt-5 mt-8'
+        }`}
         style={{
           borderTop:
             frameStyle === 'none'
@@ -422,10 +473,57 @@ export const MushafPageView: React.FC<MushafPageViewProps> = ({
           color: 'var(--text-muted)',
         }}
       >
-        <span>اضغط على رقم الآية ﴿١﴾ لحفظ موضع التوقف · اضغط على نص الآية للتفسير</span>
-        <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
-          {toArabicDigits(pageData.page)} / ٦٠٤
-        </span>
+        {continuousMode ? (
+          <span
+            className="tabular-nums text-sm md:text-base font-bold"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {formatNum(pageData.page)}
+          </span>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              {onPrevPage && (
+                <button
+                  type="button"
+                  onClick={onPrevPage}
+                  disabled={!hasPrevPage}
+                  className="tv-focusable inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-35"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                  <span>السابقة</span>
+                </button>
+              )}
+              {onNextPage && (
+                <button
+                  type="button"
+                  onClick={onNextPage}
+                  disabled={!hasNextPage}
+                  className="tv-focusable inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-35"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <span>التالية</span>
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <span
+              className="tabular-nums text-sm md:text-base font-bold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {formatNum(pageData.page)}
+            </span>
+          </>
+        )}
       </footer>
     </article>
   );

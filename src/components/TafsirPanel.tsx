@@ -9,7 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import type { AyahItem, StoppingPoint } from '../types/quran';
-import { TAFSIR_OPTIONS, toArabicDigits } from '../data/quranConfig';
+import { TAFSIR_OPTIONS } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 
 interface TafsirPanelProps {
   ayah: AyahItem | null;
@@ -44,6 +45,8 @@ export const TafsirPanel: React.FC<TafsirPanelProps> = ({
   onNextAyah,
   onClose,
 }) => {
+  const { formatNum } = useNumeralFormat();
+
   if (!ayah) return null;
 
   const isSavedStop = stoppingPoint?.globalAyahNumber === ayah.number;
@@ -67,8 +70,8 @@ export const TafsirPanel: React.FC<TafsirPanelProps> = ({
             التفسير وعلوم الآية
           </h3>
           <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-            {ayah.surah.name} · الآية {toArabicDigits(ayah.numberInSurah)} · صفحة{' '}
-            {toArabicDigits(ayah.page)}
+            {ayah.surah.name} · الآية {formatNum(ayah.numberInSurah)} · صفحة{' '}
+            {formatNum(ayah.page)}
           </p>
         </div>
         <button
@@ -100,7 +103,7 @@ export const TafsirPanel: React.FC<TafsirPanelProps> = ({
         >
           {ayah.text}{' '}
           <span style={{ color: 'var(--accent)' }}>
-            ﴿{toArabicDigits(ayah.numberInSurah)}﴾
+            ﴿{formatNum(ayah.numberInSurah)}﴾
           </span>
         </p>
       </div>

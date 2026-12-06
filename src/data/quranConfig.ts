@@ -1,4 +1,4 @@
-import type { ThemeId } from '../types/quran';
+import type { NumeralStyle, ThemeId } from '../types/quran';
 
 export interface ThemeOption {
   id: ThemeId;
@@ -142,6 +142,10 @@ export function toArabicDigits(num: number | string): string {
 export function fromArabicDigits(input: string): string {
   const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
   return input.replace(/[٠-٩]/g, (d) => String(arabicDigits.indexOf(d)));
+}
+
+export function formatDigits(num: number | string, style: NumeralStyle = 'arabic'): string {
+  return style === 'english' ? fromArabicDigits(String(num)) : toArabicDigits(num);
 }
 
 export function normalizeArabicText(input: string): string {

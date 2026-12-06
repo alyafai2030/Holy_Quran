@@ -14,6 +14,8 @@ import {
   Minimize2,
   Minus,
   Palette,
+  Pause,
+  Play,
   Plus,
   Search,
   Settings,
@@ -26,6 +28,7 @@ import type {
   FrameColorId,
   FrameStyle,
   MushafMode,
+  NumeralStyle,
   ScrollSpeed,
   SpreadMode,
   ThemeId,
@@ -38,8 +41,8 @@ import {
   SCROLL_SPEED_PRESETS,
   TAFSIR_OPTIONS,
   THEME_OPTIONS,
-  toArabicDigits,
 } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 
 type SettingsTab = 'all' | 'tools' | 'appearance' | 'reading' | 'audio';
 
@@ -47,6 +50,8 @@ interface AppearanceModalProps {
   open: boolean;
   mushafMode: MushafMode;
   onChangeMushafMode: (mode: MushafMode) => void;
+  numeralStyle: NumeralStyle;
+  onChangeNumeralStyle: (style: NumeralStyle) => void;
   frameStyle: FrameStyle;
   onChangeFrameStyle: (style: FrameStyle) => void;
   frameColor: FrameColorId;
@@ -67,6 +72,9 @@ interface AppearanceModalProps {
   onChangeTafsirEdition: (id: string) => void;
   tafsirOpen: boolean;
   onToggleTafsir: () => void;
+  isAudioPlaying: boolean;
+  onTogglePlay: () => void;
+  onSaveStop: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   isInstalled: boolean;
@@ -91,6 +99,8 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
   open,
   mushafMode,
   onChangeMushafMode,
+  numeralStyle,
+  onChangeNumeralStyle,
   frameStyle,
   onChangeFrameStyle,
   frameColor,
@@ -111,6 +121,9 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
   onChangeTafsirEdition,
   tafsirOpen,
   onToggleTafsir,
+  isAudioPlaying,
+  onTogglePlay,
+  onSaveStop,
   isFullscreen,
   onToggleFullscreen,
   isInstalled,
@@ -123,6 +136,7 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('all');
+  const { formatNum } = useNumeralFormat();
 
   if (!open) return null;
 
@@ -251,7 +265,7 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">فهرس السور والأجزاء</p>
                     <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-                      ١١٤ سورة و٣٠ جزءاً
+                      {formatNum(114)} سورة و{formatNum(30)} جزءاً
                     </p>
                   </div>
                 </button>
@@ -308,7 +322,7 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
                           className="px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums"
                           style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
                         >
-                          {toArabicDigits(bookmarksCount)}
+                          {formatNum(bookmarksCount)}
                         </span>
                       )}
                     </div>
@@ -433,10 +447,10 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
                   className="font-quran leading-loose"
                   style={{ fontSize: `${Math.min(fontSize, 36)}px` }}
                 >
-                  بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ﴿١﴾
+                  بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ﴿{formatNum(1)}﴾
                 </p>
                 <p className="text-[11px] opacity-75 mt-1">
-                  معاينة حية للخط والخلفية والبرواز
+                  معاينة حية للخط والخلفية والأرقام والبرواز (صفحة {formatNum(55)})
                 </p>
               </div>
 
@@ -487,6 +501,60 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
                     <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
                   )}
                 </button>
+              </div>
+
+              {/* Numeral Style: Arabic vs English */}
+              <div>
+                <p className="text-xs font-semibold mb-2.5" style={{ color: 'var(--text-secondary)' }}>
+                  نوع الأرقام في الصفحات والآيات:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onChangeNumeralStyle('arabic')}
+                    className="tv-focusable flex items-center justify-between gap-3 p-3.5 rounded-xl text-right cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      border:
+                        numeralStyle === 'arabic'
+                          ? '2px solid var(--accent)'
+                          : '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">الأرقام العربية (١ ٢ ٣)</p>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        عرض أرقام الصفحات والآيات مثل ٥٥ و ﴿١﴾
+                      </p>
+                    </div>
+                    {numeralStyle === 'arabic' && (
+                      <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onChangeNumeralStyle('english')}
+                    className="tv-focusable flex items-center justify-between gap-3 p-3.5 rounded-xl text-right cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      border:
+                        numeralStyle === 'english'
+                          ? '2px solid var(--accent)'
+                          : '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">الأرقام الإنجليزية (1 2 3)</p>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        عرض أرقام الصفحات والآيات مثل 55 و ﴿1﴾
+                      </p>
+                    </div>
+                    {numeralStyle === 'english' && (
+                      <Check className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    )}
+                  </button>
+                </div>
               </div>
 
               {/* Theme Swatches */}
@@ -648,7 +716,7 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
                       <span>تصغير</span>
                     </button>
                     <span className="text-base font-bold tabular-nums">
-                      {toArabicDigits(fontSize)} px
+                      {formatNum(fontSize)} px
                     </span>
                     <button
                       type="button"
@@ -737,8 +805,8 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
                   <div>
                     <p className="text-sm font-semibold">التمرير التلقائي المستمر</p>
                     <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      السرعة الحالية: {speedInfo.label} ({toArabicDigits(speedInfo.clamped)}/١٠ · ~
-                      {toArabicDigits(speedInfo.approxSecondsPerPage)} ث/صفحة)
+                      السرعة الحالية: {speedInfo.label} ({formatNum(speedInfo.clamped)}/{formatNum(10)} · ~
+                      {formatNum(speedInfo.approxSecondsPerPage)} ث/صفحة)
                     </p>
                   </div>
                   <button
@@ -825,9 +893,50 @@ export const AppearanceModal: React.FC<AppearanceModalProps> = ({
           {/* 4. Reciter & Tafsir Edition */}
           {showAudio && (
             <section aria-label="إعدادات التلاوة والتفسير" className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Headphones className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <h3 className="text-sm font-bold">التلاوة الصوتية وكتاب التفسير</h3>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Headphones className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <h3 className="text-sm font-bold">التلاوة الصوتية وكتاب التفسير</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveStop();
+                      onClose();
+                    }}
+                    className="tv-focusable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <BookmarkCheck className="w-3.5 h-3.5" />
+                    <span>حفظ موضع التوقف</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onTogglePlay}
+                    className="tv-focusable inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: isAudioPlaying ? '#dc2626' : 'var(--accent)',
+                      color: isAudioPlaying ? '#ffffff' : 'var(--accent-fg)',
+                    }}
+                  >
+                    {isAudioPlaying ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5" />
+                        <span>إيقاف التلاوة</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        <span>استماع للتلاوة</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

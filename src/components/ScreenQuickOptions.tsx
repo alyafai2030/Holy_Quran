@@ -19,6 +19,7 @@ import type {
   FrameColorId,
   FrameStyle,
   MushafMode,
+  NumeralStyle,
   ScrollSpeed,
   SpreadMode,
   ThemeId,
@@ -29,13 +30,15 @@ import {
   getScrollSpeedInfo,
   SCROLL_SPEED_PRESETS,
   THEME_OPTIONS,
-  toArabicDigits,
 } from '../data/quranConfig';
+import { useNumeralFormat } from '../context/NumeralContext';
 
 interface ScreenQuickOptionsProps {
   open: boolean;
   mushafMode: MushafMode;
   onToggleMushafMode: () => void;
+  numeralStyle: NumeralStyle;
+  onToggleNumeralStyle: () => void;
   frameStyle: FrameStyle;
   onChangeFrameStyle: (style: FrameStyle) => void;
   frameColor: FrameColorId;
@@ -66,6 +69,8 @@ export const ScreenQuickOptions: React.FC<ScreenQuickOptionsProps> = ({
   open,
   mushafMode,
   onToggleMushafMode,
+  numeralStyle,
+  onToggleNumeralStyle,
   frameStyle,
   onChangeFrameStyle,
   frameColor,
@@ -91,6 +96,8 @@ export const ScreenQuickOptions: React.FC<ScreenQuickOptionsProps> = ({
   onOpenInstall,
   onClose,
 }) => {
+  const { formatNum } = useNumeralFormat();
+
   if (!open) return null;
 
   const speedInfo = getScrollSpeedInfo(scrollSpeed);
@@ -173,8 +180,8 @@ export const ScreenQuickOptions: React.FC<ScreenQuickOptionsProps> = ({
               سرعة التمرير التلقائي
             </span>
             <span className="font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
-              {speedInfo.label} ({toArabicDigits(speedInfo.clamped)} / ١٠ · نحو{' '}
-              {toArabicDigits(speedInfo.approxSecondsPerPage)} ثانية للصفحة)
+              {speedInfo.label} ({formatNum(speedInfo.clamped)} / {formatNum(10)} · نحو{' '}
+              {formatNum(speedInfo.approxSecondsPerPage)} ثانية للصفحة)
             </span>
           </div>
 
@@ -265,6 +272,19 @@ export const ScreenQuickOptions: React.FC<ScreenQuickOptionsProps> = ({
             <span>{mushafMode === 'tajweed' ? 'مصحف التجويد الملون' : 'المصحف العادي'}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={onToggleNumeralStyle}
+            className="tv-focusable px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            {numeralStyle === 'arabic' ? 'الأرقام: ١٢٣' : 'الأرقام: 123'}
+          </button>
+
           {FRAME_STYLE_OPTIONS.map((fs) => (
             <button
               key={fs.id}
@@ -327,7 +347,7 @@ export const ScreenQuickOptions: React.FC<ScreenQuickOptionsProps> = ({
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="px-2 text-xs tabular-nums">الخط {toArabicDigits(fontSize)}</span>
+            <span className="px-2 text-xs tabular-nums">الخط {formatNum(fontSize)}</span>
             <button
               type="button"
               onClick={() => onChangeFontSize(2)}
