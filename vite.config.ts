@@ -7,7 +7,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
-    base:'/Holy_Quran/'
+    base:'/Holy_Quran/',
     plugins: [
       react(),
       tailwindcss(),
