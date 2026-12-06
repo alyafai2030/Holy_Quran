@@ -4,8 +4,8 @@ import {
   Bookmark,
   BookmarkCheck,
   ChevronsDown,
-  Mic,
   Play,
+  Settings,
   X,
 } from 'lucide-react';
 import type {
@@ -1034,85 +1034,42 @@ export default function App() {
           borderBottom: '1px solid var(--border-hairline)',
         }}
       >
-        <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-4 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
+          {/* Top-Right (RTL Start): Single Unified Settings Button */}
+          <button
+            type="button"
+            onClick={() => setAppearanceOpen(true)}
+            aria-label="الإعدادات"
+            className="tv-focusable inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+            style={{
+              backgroundColor: 'var(--accent)',
+              color: 'var(--accent-fg)',
+            }}
+          >
+            <Settings className="w-4 h-4" />
+            <span>الإعدادات</span>
+          </button>
+
+          {/* Brand Wordmark & Quiet Reading Location */}
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="tv-focusable font-quran text-2xl font-bold whitespace-nowrap shrink-0 rounded-md px-1"
+            className="tv-focusable flex items-center gap-3 whitespace-nowrap shrink-0 rounded-md px-1"
             style={{ color: 'var(--text-primary)' }}
           >
-            المصحف الرقمي
+            {currentSurahSummary && (
+              <span
+                className="hidden sm:inline text-xs font-medium tabular-nums"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {currentSurahSummary.name} · صفحة {toArabicDigits(currentPage)}
+              </span>
+            )}
+            <span className="font-quran text-2xl font-bold">المصحف الرقمي</span>
           </a>
-
-          {/* Zone 2: Concise Single-line Navigation Actions */}
-          <nav
-            aria-label="التنقل الرئيسي"
-            className="flex items-center gap-4 md:gap-7 overflow-x-auto text-sm font-medium"
-          >
-            <button
-              type="button"
-              onClick={() => setNavOpen(true)}
-              className="tv-focusable hover:underline underline-offset-8 whitespace-nowrap shrink-0 cursor-pointer py-1 px-1.5 rounded-md"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              الفهرس
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchInitialQuery('');
-                setSearchOpen(true);
-              }}
-              className="tv-focusable hover:underline underline-offset-8 whitespace-nowrap shrink-0 cursor-pointer py-1 px-1.5 rounded-md"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              البحث السريع
-            </button>
-            <button
-              type="button"
-              onClick={() => setAppearanceOpen(true)}
-              className="tv-focusable hover:underline underline-offset-8 whitespace-nowrap shrink-0 cursor-pointer py-1 px-1.5 rounded-md"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              الألوان والخط
-            </button>
-            <button
-              type="button"
-              onClick={() => setBookmarksOpen(true)}
-              className="tv-focusable hover:underline underline-offset-8 whitespace-nowrap shrink-0 cursor-pointer py-1 px-1.5 rounded-md"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              الحفظ والعلامات
-            </button>
-            <button
-              type="button"
-              onClick={() => setInstallOpen(true)}
-              className="tv-focusable hover:underline underline-offset-8 whitespace-nowrap shrink-0 cursor-pointer py-1 px-1.5 rounded-md"
-              style={{ color: isInstalled ? 'var(--text-secondary)' : 'var(--accent)' }}
-            >
-              {isInstalled ? 'وضع التلفاز' : 'تثبيت على التلفاز'}
-            </button>
-          </nav>
-
-          {/* Zone 3: 1 Primary Action — Voice Control */}
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => setVoiceOpen(true)}
-              className="tv-focusable inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs md:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--accent)',
-                color: 'var(--accent-fg)',
-              }}
-            >
-              <Mic className="w-4 h-4" />
-              <span>الأوامر الصوتية</span>
-            </button>
-          </div>
         </div>
       </header>
 
@@ -1520,12 +1477,33 @@ export default function App() {
         }
         spreadMode={spreadMode}
         onChangeSpreadMode={setSpreadMode}
+        autoScroll={autoScroll}
+        onToggleAutoScroll={() => setAutoScroll((a) => !a)}
         scrollSpeed={scrollSpeed}
         onChangeScrollSpeed={setScrollSpeed}
         reciterId={reciterId}
         onChangeReciter={setReciterId}
         tafsirEdition={tafsirEdition}
         onChangeTafsirEdition={setTafsirEdition}
+        tafsirOpen={tafsirOpen}
+        onToggleTafsir={() => {
+          if (!tafsirOpen && !selectedAyah && visibleAyahs[0]) {
+            setSelectedAyah(visibleAyahs[0]);
+          }
+          setTafsirOpen((v) => !v);
+        }}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
+        isInstalled={isInstalled}
+        bookmarksCount={bookmarks.length}
+        onOpenNav={() => setNavOpen(true)}
+        onOpenSearch={() => {
+          setSearchInitialQuery('');
+          setSearchOpen(true);
+        }}
+        onOpenBookmarks={() => setBookmarksOpen(true)}
+        onOpenVoice={() => setVoiceOpen(true)}
+        onOpenInstall={() => setInstallOpen(true)}
         onClose={() => setAppearanceOpen(false)}
       />
 
