@@ -6,6 +6,12 @@ import {
   normalizeArabicText,
   toArabicDigits,
 } from '../data/quranConfig';
+import {
+  fetchAyahByRef,
+  isStaticHost,
+  postJsonSafe,
+  searchQuranDirect,
+} from '../data/quranApi';
 
 interface SmartSearchModalProps {
   open: boolean;
@@ -146,11 +152,9 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
     let cancelled = false;
     const { surah, ayah } = instantMatches.ayahRef;
 
-    fetch(`/api/quran/ayah/${surah.number}:${ayah}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.ayah) return;
-        const a = data.ayah;
+    fetchAyahByRef(`${surah.number}:${ayah}`)
+      .then((a) => {
+        if (cancelled || !a) return;
         setDirectAyahMatch({
           number: a.number,
           numberInSurah: a.numberInSurah,
@@ -189,18 +193,14 @@ export const SmartSearchModal: React.FC<SmartSearchModalProps> = ({
 
     try {
       const [keywordRes, smartRes] = await Promise.allSettled([
-        fetch(`/api/quran/search?q=${encodeURIComponent(q)}`).then((r) =>
-          r.ok ? r.json() : { matches: [] }
-        ),
-        fetch('/api/smart-search', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q }),
-        }).then(async (r) => {
-          const data = await r.json();
-          if (!r.ok) throw new Error(data.error || 'تعذر البحث الذكي');
-          return data;
-        }),
+        searchQuranDirect(q),
+        isStaticHost()
+          ? Promise.resolve({ summary: '', matches: [] as SearchMatch[] })
+          : postJsonSafe<{ summary?: string; matches?: SearchMatch[] }>(
+              '/api/smart-search',
+              { query: q },
+              'تعذر البحث الذكي'
+            ),
       ]);
 
       const merged = new Map<number, SearchMatch>();

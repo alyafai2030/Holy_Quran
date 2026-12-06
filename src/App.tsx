@@ -28,6 +28,11 @@ import {
   THEME_OPTIONS,
   toArabicDigits,
 } from './data/quranConfig';
+import {
+  fetchAyahByRef,
+  fetchMushafPage,
+  fetchSurahsList,
+} from './data/quranApi';
 import { MushafPageView } from './components/MushafPageView';
 import { TafsirPanel } from './components/TafsirPanel';
 import { AudioControlBar } from './components/AudioControlBar';
@@ -225,11 +230,10 @@ export default function App() {
 
   // Load 114 Surahs directory once
   useEffect(() => {
-    fetch('/api/quran/surahs')
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data.surahs)) {
-          setSurahs(data.surahs);
+    fetchSurahsList()
+      .then((list) => {
+        if (Array.isArray(list)) {
+          setSurahs(list);
         }
       })
       .catch(() => {
@@ -243,29 +247,14 @@ export default function App() {
     setPageError(null);
     setAyahSaveMenu(null);
     try {
-      const tajweedParam = mushafMode === 'tajweed' ? '&tajweed=1' : '';
-      const p1Url = `/api/quran/page/${currentPage}?reciter=${encodeURIComponent(
-        reciterId
-      )}&tafsir=${encodeURIComponent(tafsirEdition)}${tajweedParam}`;
-
+      const includeTajweed = mushafMode === 'tajweed';
       const requests: Array<Promise<MushafPageData>> = [
-        fetch(p1Url).then(async (r) => {
-          const data = await r.json();
-          if (!r.ok) throw new Error(data.error || 'تعذر تحميل الصفحة');
-          return data as MushafPageData;
-        }),
+        fetchMushafPage(currentPage, reciterId, tafsirEdition, includeTajweed),
       ];
 
       if (spreadMode === 2 && currentPage < 604) {
-        const p2Url = `/api/quran/page/${currentPage + 1}?reciter=${encodeURIComponent(
-          reciterId
-        )}&tafsir=${encodeURIComponent(tafsirEdition)}${tajweedParam}`;
         requests.push(
-          fetch(p2Url).then(async (r) => {
-            const data = await r.json();
-            if (!r.ok) throw new Error(data.error || 'تعذر تحميل الصفحة المقابلة');
-            return data as MushafPageData;
-          })
+          fetchMushafPage(currentPage + 1, reciterId, tafsirEdition, includeTajweed)
         );
       }
 
@@ -294,13 +283,9 @@ export default function App() {
     if (loadingPage) return;
     const nextPage = currentPage + spreadMode;
     if (nextPage > 604) return;
-    const tajweedParam = mushafMode === 'tajweed' ? '&tajweed=1' : '';
+    const includeTajweed = mushafMode === 'tajweed';
     const timer = window.setTimeout(() => {
-      fetch(
-        `/api/quran/page/${nextPage}?reciter=${encodeURIComponent(
-          reciterId
-        )}&tafsir=${encodeURIComponent(tafsirEdition)}${tajweedParam}`
-      ).catch(() => {
+      fetchMushafPage(nextPage, reciterId, tafsirEdition, includeTajweed).catch(() => {
         // Silent background cache warm-up
       });
     }, 800);
@@ -913,15 +898,10 @@ export default function App() {
           if (intent.surahNumber && intent.surahNumber >= 1 && intent.surahNumber <= 114) {
             if (intent.ayahNumber && intent.ayahNumber >= 1) {
               try {
-                const res = await fetch(
-                  `/api/quran/ayah/${intent.surahNumber}:${intent.ayahNumber}`
-                );
-                if (res.ok) {
-                  const data = await res.json();
-                  if (data.ayah?.page) {
-                    handleJumpToAyah(data.ayah.page, data.ayah.number, false);
-                    return;
-                  }
+                const ayah = await fetchAyahByRef(`${intent.surahNumber}:${intent.ayahNumber}`);
+                if (ayah?.page) {
+                  handleJumpToAyah(ayah.page, ayah.number, false);
+                  return;
                 }
               } catch {
                 // fallback
@@ -1573,6 +1553,7 @@ export default function App() {
 
       <VoiceControlOverlay
         open={voiceOpen}
+        surahs={surahs}
         onExecuteIntent={executeVoiceIntent}
         onClose={() => setVoiceOpen(false)}
       />

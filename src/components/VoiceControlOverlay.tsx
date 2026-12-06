@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Send, X } from 'lucide-react';
-import type { VoiceIntentResult } from '../types/quran';
+import type { SurahSummary, VoiceIntentResult } from '../types/quran';
+import { isStaticHost, postJsonSafe } from '../data/quranApi';
+import {
+  fromArabicDigits,
+  normalizeArabicText,
+  RECITER_OPTIONS,
+  THEME_OPTIONS,
+} from '../data/quranConfig';
 
 interface VoiceControlOverlayProps {
   open: boolean;
+  surahs?: SurahSummary[];
   onExecuteIntent: (intent: VoiceIntentResult) => void;
   onClose: () => void;
 }
@@ -45,6 +53,7 @@ const SAMPLE_VOICE_COMMANDS = [
 
 export const VoiceControlOverlay: React.FC<VoiceControlOverlayProps> = ({
   open,
+  surahs = [],
   onExecuteIntent,
   onClose,
 }) => {
@@ -119,14 +128,88 @@ export const VoiceControlOverlay: React.FC<VoiceControlOverlayProps> = ({
     if (t === 'عد إلى آخر نقطة توقف' || t === 'استئناف القراءة') {
       return { action: 'bookmark_resume', spokenFeedback: 'تمت العودة إلى آخر نقطة توقف' };
     }
+
+    const norm = normalizeArabicText(t);
+
+    // Page navigation: "صفحة 255" / "افتح صفحة 255"
+    const pageMatch = norm.match(/(?:صفحه|صفحة)\s+(\d{1,3})/);
+    if (pageMatch) {
+      const p = Math.max(1, Math.min(604, Number(pageMatch[1])));
+      return {
+        action: 'navigate_page',
+        pageNumber: p,
+        spokenFeedback: `تم الانتقال إلى صفحة ${pageMatch[1]}`,
+      };
+    }
+
+    // Reciter selection: "بصوت الحصري" / "شغل التلاوة بصوت العفاسي"
+    for (const r of RECITER_OPTIONS) {
+      const rNorm = normalizeArabicText(r.name);
+      const lastWord = rNorm.split(' ').pop() || '';
+      if (lastWord && norm.includes(lastWord)) {
+        return {
+          action: 'change_reciter',
+          reciterId: r.id,
+          spokenFeedback: `تم اختيار القارئ ${r.name}`,
+        };
+      }
+    }
+
+    // Theme selection
+    for (const th of THEME_OPTIONS) {
+      const thNorm = normalizeArabicText(th.name);
+      if (norm.includes(thNorm)) {
+        return {
+          action: 'set_theme',
+          theme: th.id,
+          spokenFeedback: `تم تغيير الخلفية إلى ${th.name}`,
+        };
+      }
+    }
+
+    // Surah navigation: "افتح سورة الكهف" / "سورة الرحمن"
+    if (surahs.length > 0) {
+      const cleaned = norm
+        .replace(/^(افتح|اذهب الي|انتقل الي|اقرا|شغل)\s+/, '')
+        .replace(/^سوره\s+/, '')
+        .trim();
+      const ayahTail = cleaned.match(/^(.+?)\s+(?:ايه\s+)?(\d{1,3})$/);
+      const surahQuery = ayahTail ? ayahTail[1].trim() : cleaned;
+      const ayahNum = ayahTail ? Number(ayahTail[2]) : undefined;
+      if (surahQuery.length >= 2) {
+        const matchedSurah = surahs.find((s) => {
+          const sNorm = normalizeArabicText(s.name).replace(/^سوره\s+/, '');
+          return sNorm === surahQuery || sNorm.includes(surahQuery);
+        });
+        if (matchedSurah) {
+          return {
+            action: 'navigate_surah',
+            surahNumber: matchedSurah.number,
+            ayahNumber: ayahNum,
+            spokenFeedback: `تم فتح ${matchedSurah.name}`,
+          };
+        }
+      }
+    }
+
+    // Search fallback: "ابحث عن ..."
+    const searchMatch = norm.match(/^(?:ابحث عن|بحث عن|ابحث)\s+(.+)$/);
+    if (searchMatch && searchMatch[1].trim().length >= 2) {
+      return {
+        action: 'search',
+        searchQuery: searchMatch[1].trim(),
+        spokenFeedback: `جاري البحث عن ${searchMatch[1].trim()}`,
+      };
+    }
+
     return null;
   };
 
   const processCommandText = async (text: string) => {
-    const clean = text.trim();
+    const clean = fromArabicDigits(text).trim();
     if (!clean) return;
 
-    setTranscript(clean);
+    setTranscript(text.trim());
     const localIntent = tryFastLocalCommand(clean);
     if (localIntent) {
       setStatusMessage(localIntent.spokenFeedback);
@@ -135,20 +218,20 @@ export const VoiceControlOverlay: React.FC<VoiceControlOverlayProps> = ({
       return;
     }
 
+    if (isStaticHost()) {
+      setStatusMessage('جرّب أوامر مثل: افتح سورة الكهف، صفحة 255، شغّل التلاوة، افتح التفسير');
+      return;
+    }
+
     setProcessing(true);
     setStatusMessage('جاري فهم الأمر الصوتي...');
 
     try {
-      const res = await fetch('/api/voice-intent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript: clean }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'تعذر تنفيذ الأمر الصوتي');
-      }
-      const intent = data as VoiceIntentResult;
+      const intent = await postJsonSafe<VoiceIntentResult>(
+        '/api/voice-intent',
+        { transcript: clean },
+        'تعذر تنفيذ الأمر الصوتي'
+      );
       setStatusMessage(intent.spokenFeedback || 'تم تنفيذ الأمر');
       onExecuteIntent(intent);
       if (intent.action !== 'unknown') {

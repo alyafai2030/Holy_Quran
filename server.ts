@@ -37,7 +37,9 @@ async function fetchQuranJson<T>(endpoint: string): Promise<T> {
   const cached = getCached<T>(endpoint);
   if (cached) return cached;
 
-  const res = await fetch(`${ALQURAN_BASE}${endpoint}`);
+  const res = await fetch(`${ALQURAN_BASE}${endpoint}`, {
+    signal: AbortSignal.timeout(12000),
+  });
   if (!res.ok) {
     throw new Error(`Quran API error (${res.status}) for ${endpoint}`);
   }
@@ -426,6 +428,11 @@ async function startServer() {
     }
   });
 
+  // Ensure unmatched /api/* routes always return JSON instead of SPA HTML fallback
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
+
   // Mount Vite in dev or serve built dist in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -436,6 +443,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    app.use('/Holy_Quran', express.static(distDir));
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       const indexHtml = path.join(distDir, 'index.html');

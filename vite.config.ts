@@ -5,9 +5,11 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const BASE_PATH = '/Holy_Quran/';
+
 export default defineConfig(() => {
   return {
-    base:'/Holy_Quran/',
+    base: BASE_PATH,
     plugins: [
       react(),
       tailwindcss(),
@@ -21,7 +23,7 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: BASE_PATH,
           name: 'المصحف الرقمي — النور',
           short_name: 'المصحف',
           description:
@@ -32,24 +34,24 @@ export default defineConfig(() => {
           orientation: 'any',
           lang: 'ar',
           dir: 'rtl',
-          start_url: '/',
-          scope: '/',
+          start_url: BASE_PATH,
+          scope: BASE_PATH,
           categories: ['books', 'education', 'lifestyle'],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${BASE_PATH}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${BASE_PATH}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${BASE_PATH}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -89,17 +91,20 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: ({url, request}) =>
-                request.method === 'GET' && url.pathname.startsWith('/api/quran/'),
+              urlPattern: ({url}) => url.pathname.startsWith('/api/'),
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /^https:\/\/api\.alquran\.cloud\/v1\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'quran-pages-cache',
+                cacheName: 'alquran-cloud-json-v2',
                 expiration: {
                   maxEntries: 700,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },
